@@ -9,6 +9,7 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Request
+from pydantic import BaseModel
 from bson import ObjectId
 
 from app.auth.dependencies import get_current_user, require_trainer
@@ -350,6 +351,102 @@ async def _process_document(
         raise
     except Exception as e:
         raise MaterialProcessingError("PROCESSING", str(e)) from e
+
+
+class DocumentChunkItem(BaseModel):
+    """Document chunk item for chunk inspection."""
+    id: str
+    chunk_id: str
+    material_id: str
+    sequence: int
+    text: str
+    token_count: int
+    page_number: Optional[int] = None
+    section: Optional[str] = None
+    metadata: dict = {}
+
+
+@router.get("", response_model=list[LearningMaterialResponse])
+async def list_learning_materials(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+) -> list[LearningMaterialResponse]:
+    """List learning materials with chunk counts and processing status."""
+    database = request.app.state.database
+    user_id = str(current_user["_id"])
+    role = str(current_user.get("access_role") or current_user.get("role") or "").strip().upper()
+
+    collection = database["learning_materials"]
+    query = {}
+    if role not in ("ADMIN", "TRAINER"):
+        query = {"$or": [{"user_id": user_id}, {"user_id": ObjectId(user_id) if ObjectId.is_valid(user_id) else user_id}, {"status": "READY"}]}
+
+    docs = list(collection.find(query).sort("created_at", -1).limit(100))
+    results = []
+    for doc in docs:
+        doc["_id"] = str(doc["_id"])
+        doc["id"] = doc["_id"]
+        created = doc.get("created_at")
+        updated = doc.get("updated_at")
+        results.append(
+            LearningMaterialResponse(
+                id=str(doc["_id"]),
+                filename=doc.get("filename", ""),
+                original_filename=doc.get("original_filename", doc.get("filename", "")),
+                content_type=doc.get("content_type", "application/octet-stream"),
+                file_size=doc.get("file_size", 0),
+                status=doc.get("status", "UPLOADED"),
+                extraction_status=doc.get("extraction_status"),
+                processing_stage=doc.get("processing_stage"),
+                error_message=doc.get("error_message"),
+                chunk_count=doc.get("chunk_count", 0),
+                embedding_count=doc.get("embedding_count", 0),
+                created_at=created.isoformat() if hasattr(created, "isoformat") else str(created or ""),
+                updated_at=updated.isoformat() if hasattr(updated, "isoformat") else str(updated or ""),
+            )
+        )
+    return results
+
+
+@router.get("/{material_id}/chunks", response_model=list[DocumentChunkItem])
+async def list_material_chunks(
+    material_id: str,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+) -> list[DocumentChunkItem]:
+    """
+    Inspect all chunks extracted from a learning material, including sequence,
+    token counts, clean text, and page references.
+    """
+    database = request.app.state.database
+    user_id = str(current_user["_id"])
+    role = str(current_user.get("access_role") or current_user.get("role") or "").strip().upper()
+
+    material = LearningMaterialRepository.get_by_id_unscoped(database, material_id)
+    if not material:
+        raise HTTPException(status_code=404, detail="Material not found")
+
+    if role not in ("ADMIN", "TRAINER") and str(material.user_id) != user_id and material.status != "READY":
+        raise HTTPException(status_code=403, detail="Access forbidden to this material's chunks")
+
+    chunks = DocumentChunkRepository.get_by_material(database, material_id, limit=2000)
+    items = []
+    for c in chunks:
+        meta = c.metadata or {}
+        items.append(
+            DocumentChunkItem(
+                id=str(c.id or c.chunk_id),
+                chunk_id=str(c.chunk_id or c.id),
+                material_id=str(c.material_id),
+                sequence=int(c.sequence),
+                text=str(c.text),
+                token_count=int(c.token_count or len(c.text.split())),
+                page_number=meta.get("page_number") or meta.get("page"),
+                section=meta.get("section") or meta.get("heading"),
+                metadata=meta,
+            )
+        )
+    return items
 
 
 @router.get("/{material_id}", response_model=LearningMaterialResponse)

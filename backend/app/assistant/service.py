@@ -178,6 +178,38 @@ class AssistantService:
             )
         )
 
+    def _is_question_generator_query(self, message: str) -> bool:
+        msg_lower = message.lower()
+        return any(
+            w in msg_lower
+            for w in (
+                "generate question", "generate questions", "create quiz", "make quiz",
+                "prepare quiz", "mcq generator", "question generator", "generate mcqs",
+                "create assessment", "generate 10 questions", "generate 5 questions",
+            )
+        )
+
+    def _is_explain_rec_query(self, message: str) -> bool:
+        msg_lower = message.lower()
+        return any(
+            w in msg_lower
+            for w in (
+                "why am i receiving this recommendation", "why was this recommended",
+                "why recommended", "explain recommendation", "explain why this course",
+                "why this course", "recommendation reason", "why was i recommended",
+            )
+        )
+
+    def _is_mcp_query(self, message: str) -> bool:
+        msg_lower = message.lower()
+        return any(
+            w in msg_lower
+            for w in (
+                "mcp", "model context protocol", "external tools", "mcp tool",
+                "mcp server", "discovered tools", "external mcp", "connect mcp",
+            )
+        )
+
     # ── Main synchronous entry point (100% backward-compatible) ───────────────
 
     def process_chat(
@@ -249,12 +281,56 @@ class AssistantService:
 
         # ── 3. Query Intent Fast Paths (Zero LLM, < 100ms) ────────────────────
         is_faq = self._is_platform_faq_query(message)
+        is_mcp = self._is_mcp_query(message)
+        is_qgen = self._is_question_generator_query(message)
+        is_explain_rec = self._is_explain_rec_query(message)
         is_assigned_quiz = self._is_assigned_quiz_query(message)
         is_rec_quiz = self._is_recommended_quiz_query(message)
         is_score = self._is_competency_score_query(message)
         is_dash = self._is_dashboard_overview_query(message)
         is_gap = self._is_gap_query(message)
         is_rec = self._is_rec_query(message)
+
+        if is_mcp:
+            answer = self._generate_deterministic_mcp_response(message)
+            t_total = (time.perf_counter() - t_start) * 1000
+            resp = AssistantChatResponse(
+                answer=answer,
+                sources=[
+                    AssistantSourceCitation(
+                        source_id="mcp-specification",
+                        title="Model Context Protocol (MCP) Integration Specification",
+                        source_type="SYSTEM_POLICY",
+                        excerpt="Official MCP Server tool discovery, role-based authorization, and schema validation.",
+                    )
+                ],
+                context_summary={
+                    "intent": "MCP_INTEGRATION_FAST_PATH",
+                    "latency_metrics": {
+                        "total_ms": round(t_total, 2),
+                        "cache_hit": False,
+                        "context_ms": 0.0,
+                        "llm_ms": 0.0,
+                    },
+                },
+                suggested_actions=[
+                    SuggestedAction(
+                        action_type="NAVIGATE",
+                        label="Open MCP Integrations",
+                        target_page="AI Tools Workspace",
+                        payload={"tool": "mcp-integrations"},
+                    ),
+                    SuggestedAction(
+                        action_type="NAVIGATE",
+                        label="AI Tools Workspace",
+                        target_page="AI Tools Workspace",
+                        payload={},
+                    ),
+                ],
+                model_provider="rule-based-mcp",
+            )
+            cache.set(user_id, message, resp, request.current_competency_code)
+            return resp
 
         if is_faq:
             answer = self._generate_deterministic_platform_faq_response(message)
@@ -277,18 +353,24 @@ class AssistantService:
             cache.set(user_id, message, resp, request.current_competency_code)
             return resp
 
-        if is_assigned_quiz or is_rec_quiz or is_score or is_dash or is_gap or is_rec:
+        if is_qgen or is_explain_rec or is_assigned_quiz or is_rec_quiz or is_score or is_dash or is_gap or is_rec:
             t_ctx_start = time.perf_counter()
             context_data = build_user_capability_context(
                 self.db,
                 user_id,
                 request.current_competency_code,
-                include_recommendations=(is_rec or is_dash),
+                include_recommendations=(is_rec or is_dash or is_explain_rec),
                 use_cache=True,
             )
             t_ctx_end = time.perf_counter()
 
-            if is_assigned_quiz:
+            if is_qgen:
+                answer = self._generate_deterministic_question_generator_response(message, context_data)
+                citations = []
+            elif is_explain_rec:
+                answer = self._generate_deterministic_explain_rec_response(message, context_data)
+                citations = self._build_recommendation_citations(context_data)
+            elif is_assigned_quiz:
                 answer = self._generate_deterministic_assigned_quizzes_response(message, context_data)
                 citations = []
             elif is_rec_quiz:
@@ -928,7 +1010,56 @@ class AssistantService:
             "**ShikshaSetu** is an AI-powered capability intelligence platform for Indian civil services officials.\n\n"
             "- **Competency Intelligence**: Maps civil service roles to national competency frameworks (1–5 proficiency scale across Statistical, Technical, Behavioral, and Governance domains).\n"
             "- **Targeted Learning**: Dynamically recommends verified iGOT Karmayogi courses and NSSTA training programmes tailored to your active skill gaps.\n"
-            "- **Two-Tier Evidence Ledger**: Distinguishes between **Supporting Evidence (0.30)** from course completions and **Authoritative Evidence (0.85)** from validated capability assessments."
+            "- **Two-Tier Evidence Ledger**: Distinguishes between **Supporting Evidence (0.30)** from course completions and **Authoritative Evidence (0.85)** from validated capability assessments.\n"
+            "- **AI Tools Workspace & MCP Integration**: Provides Document Intelligence, RAG Explorer, AI Question Generator, Quiz Builder, and Model Context Protocol (MCP) tool discovery."
+        )
+
+    def _generate_deterministic_question_generator_response(
+        self,
+        message: str,
+        context_data: Dict[str, Any],
+    ) -> str:
+        return (
+            "### 🤖 AI Question Generator & Quiz Studio Workflow\n\n"
+            "ShikshaSetu enables trainers and faculty to generate rigorous, document-grounded MCQs from curriculum materials:\n\n"
+            "1. **Document Grounding**: Questions are extracted strictly from verified materials (PDF, DOCX, PPTX manuals) using semantic RAG chunking.\n"
+            "2. **Bloom's Taxonomy Awareness**: Choose cognitive levels from *Remember*, *Understand*, *Apply*, up to *Evaluate* and *Create*.\n"
+            "3. **Quality & Structural Guardrails**: Enforces 4 unambiguous options, explicit correct answers, rationale, and duplicate-detection (similarity threshold 0.75).\n"
+            "4. **Human Review Gate**: Generated questions are staged in the **Question Review Studio** where faculty review, edit, approve, or reject before publishing into a Quiz.\n\n"
+            "> 🎯 **Launch Tool**: Access the **AI Question Generator** inside the **AI Tools Workspace** to create questions from your uploaded materials."
+        )
+
+    def _generate_deterministic_explain_rec_response(
+        self,
+        message: str,
+        context_data: Dict[str, Any],
+    ) -> str:
+        recs = context_data.get("recommendations", [])
+        top_gaps = context_data.get("top_gaps", [])
+        top_rec_title = recs[0].get("title") if recs else "recommended learning course"
+        top_rec_provider = recs[0].get("provider") if recs else "iGOT Karmayogi"
+        addressed_comp = recs[0].get("competency_name") or (top_gaps[0].get("competency_name") if top_gaps else "Statistical Methodology")
+
+        return (
+            f"### 🎯 5-Factor Recommendation Explanation\n\n"
+            f"Your recommendations (such as **{top_rec_title}** from **{top_rec_provider}**) are generated by an objective 5-factor scoring engine:\n\n"
+            f"1. **Competency Gap Severity (35% weight)**: Directly targets your active deficit in **{addressed_comp}** to accelerate role readiness.\n"
+            f"2. **Role & Statutory Alignment (25% weight)**: Matches requirements mandated for your designation in the National Competency Framework.\n"
+            f"3. **Trending Demand & National Priorities (15% weight)**: Prioritizes national missions (digital governance, survey data modernization, AI in government).\n"
+            f"4. **Proficiency Tier Fit (15% weight)**: Calibrates content complexity to build from your current baseline.\n"
+            f"5. **Delivery Mode Utility (10% weight)**: Optimizes self-paced digital modules vs intensive residential academy training.\n\n"
+            f"> 💡 You can inspect exact score breakdowns in the **Recommendation Assistant** in your **AI Tools Workspace**."
+        )
+
+    def _generate_deterministic_mcp_response(self, message: str) -> str:
+        return (
+            "### 🔌 Model Context Protocol (MCP) Integration Centre\n\n"
+            "ShikshaSetu integrates with the official **Model Context Protocol (MCP)** to discover, connect, and safely execute internal and external tools:\n\n"
+            "- **ShikshaSetu Core Platform (`shikshasetu-core`)**: Exposes competency taxonomy lookup, skill gap calculation, and curriculum RAG queries.\n"
+            "- **iGOT Karmayogi Hub (`igot-karmayogi`)**: Searches civil service catalog from DoPT, ISTM, and LBSNAA with course prerequisites.\n"
+            "- **NSSTA Training Academy (`nssta-training`)**: Searches Advance Training Calendar and TPAC residential programmes.\n\n"
+            "🛡️ **Security Controls**: Role-based access control (Learner, Trainer, Admin), strict input schema validation, execution timeouts, and human approval gates for sensitive actions.\n\n"
+            "> 🛠️ **Access Integrations**: Open the **MCP Integrations** tab in your **AI Tools Workspace** to inspect discovered tools and run live queries."
         )
 
     def _generate_deterministic_gaps_response(
@@ -1094,13 +1225,20 @@ class AssistantService:
                 label="View My Skill Gaps",
                 target_page="Skill Gaps",
             ))
+        if any(w in msg_lower for w in ["tool", "workspace", "mcp", "question generator", "rag explorer", "document intelligence"]):
+            actions.append(SuggestedAction(
+                action_type="NAVIGATE",
+                label="AI Tools Workspace",
+                target_page="AI Tools Workspace",
+                payload={},
+            ))
         if any(w in msg_lower for w in ["course", "recommend", "learn", "igot", "nssta", "training"]):
             actions.append(SuggestedAction(
                 action_type="START_LEARNING",
                 label="Browse Recommended Courses",
                 target_page="Recommendations",
             ))
-        if any(w in msg_lower for w in ["quiz", "assess", "test", "exam", "validate", "competency"]):
+        if any(w in msg_lower for w in ["quiz", "assess", "test", "exam", "validate", "competency", "question"]):
             actions.append(SuggestedAction(
                 action_type="TAKE_ASSESSMENT",
                 label="Take Capability Quiz",

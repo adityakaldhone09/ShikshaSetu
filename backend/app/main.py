@@ -26,6 +26,8 @@ from app.igot.router import router as igot_router
 from app.assistant.router import router as assistant_router
 from app.adaptive_assessments.router import router as adaptive_assessments_router
 from app.talent.router import router as talent_router
+from app.mcp.router import router as mcp_router
+from app.rag.router import router as rag_router
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from app.core.limiter import limiter
@@ -157,6 +159,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(assistant_router, prefix=app_settings.api_prefix)
     application.include_router(adaptive_assessments_router, prefix=app_settings.api_prefix)
     application.include_router(talent_router, prefix=app_settings.api_prefix)
+    application.include_router(mcp_router, prefix=app_settings.api_prefix)
+    application.include_router(rag_router, prefix=app_settings.api_prefix)
 
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:

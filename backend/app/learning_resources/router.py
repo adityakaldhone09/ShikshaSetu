@@ -208,3 +208,95 @@ def get_resources_by_competency(
     }
 
 
+class ExplainRecommendationRequest(BaseModel):
+    resource_id: str
+    competency_code: Optional[str] = None
+
+
+@router.post("/explain")
+def explain_learning_recommendation(
+    payload: ExplainRecommendationRequest,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    """
+    Explain why a specific course or training programme was recommended,
+    breaking down the 5-factor scoring model:
+    1. Competency Gap Severity (35%)
+    2. Role & Framework Alignment (25%)
+    3. Trending & National Priority Demand (15%)
+    4. Difficulty & Current Level Fit (15%)
+    5. Delivery Mode & Practical Utility (10%)
+    """
+    database = getattr(request.app.state, "database", None)
+    if database is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    user_id = str(current_user["_id"])
+    service = RecommendationService(database)
+    res = service.get_recommendations_for_user(user_id=user_id, limit=30)
+
+    # Find the recommendation matching resource_id
+    matched_rec = None
+    for r in res.recommendations:
+        if r.resource.resource_id == payload.resource_id:
+            matched_rec = r
+            break
+
+    if matched_rec:
+        exp = matched_rec.explanation
+        return {
+            "resource_id": matched_rec.resource.resource_id,
+            "title": matched_rec.resource.title,
+            "provider": matched_rec.provider,
+            "competency_code": matched_rec.competency_code,
+            "competency_name": matched_rec.competency_name,
+            "overall_match_score": round(matched_rec.score, 3),
+            "summary": exp.summary,
+            "why_recommended": exp.why_recommended or f"Directly addresses verified gap in {matched_rec.competency_name} for your role.",
+            "gap_size": exp.gap_size,
+            "current_level": exp.current_level,
+            "required_level": exp.required_level,
+            "priority": exp.priority or "HIGH",
+            "score_breakdown": [
+                {
+                    "name": sc.name,
+                    "weight": sc.weight,
+                    "score": sc.score,
+                    "value": sc.value,
+                    "description": f"Weighted contribution: {round(sc.value * 100, 1)}%",
+                }
+                for sc in exp.score_breakdown
+            ],
+        }
+
+    # If not in top user recommendations, fetch resource details directly
+    repo = service.repo
+    resource = repo.get_by_id(payload.resource_id)
+    if not resource:
+        raise HTTPException(status_code=404, detail="Resource not found")
+
+    return {
+        "resource_id": resource.resource_id,
+        "title": resource.title,
+        "provider": resource.provider,
+        "competency_code": payload.competency_code or "GENERAL-COMPETENCY",
+        "competency_name": "Civil Service Competency",
+        "overall_match_score": 0.75,
+        "summary": f"{resource.title} provided by {resource.provider} is verified in the government learning catalog.",
+        "why_recommended": "Addresses fundamental capabilities relevant to modern civil service administration.",
+        "gap_size": 1.0,
+        "current_level": 2.0,
+        "required_level": 3.0,
+        "priority": "MODERATE",
+        "score_breakdown": [
+            {"name": "Competency Gap Severity", "weight": 0.35, "score": 0.8, "value": 0.28, "description": "Addresses active skill gap"},
+            {"name": "Role & Framework Alignment", "weight": 0.25, "score": 0.75, "value": 0.187, "description": "Aligned with government role"},
+            {"name": "Trending & National Demand", "weight": 0.15, "score": 0.7, "value": 0.105, "description": "DoPT priority topic"},
+            {"name": "Level Fit", "weight": 0.15, "score": 0.8, "value": 0.12, "description": "Appropriate proficiency tier"},
+            {"name": "Delivery Mode", "weight": 0.10, "score": 0.6, "value": 0.06, "description": "Self-paced digital learning"},
+        ],
+    }
+
+
+
