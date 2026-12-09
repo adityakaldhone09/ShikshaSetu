@@ -8,6 +8,7 @@ import {
   PenTool,
   UserRound,
   Sparkles,
+  Bot,
 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { DashboardShell, DashboardNavItem, DashboardRoleTheme } from "./DashboardShell";
@@ -34,6 +35,7 @@ export function TrainerLayout({ children, activePage, onNavigate }: TrainerLayou
   const navItems: DashboardNavItem[] = useMemo(
     () => [
       { id: "Dashboard", label: isHindi ? "डैशबोर्ड" : "Dashboard", icon: LayoutDashboard },
+      { id: "AI Tools Workspace", label: isHindi ? "एआई टूल्स कार्यक्षेत्र" : "AI Tools Workspace", icon: Bot },
       { id: "Learning Materials", label: isHindi ? "प्रशिक्षण सामग्री" : "Learning Materials", icon: BookOpen },
       { id: "AI Question Generator", label: isHindi ? "एआई प्रश्न निर्माता" : "AI Question Generator", icon: FileQuestion },
       { id: "Question Review", label: isHindi ? "समीक्षा स्टूडियो" : "Question Review", icon: CheckSquare },

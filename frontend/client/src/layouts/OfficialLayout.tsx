@@ -11,6 +11,7 @@ import {
   TrendingUp,
   UserRound,
   Sparkles,
+  Bot,
 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { CapabilityAssistant } from "@/components/assistant/CapabilityAssistant";
@@ -38,6 +39,7 @@ export function OfficialLayout({ children, activePage, onNavigate }: OfficialLay
   const navItems: DashboardNavItem[] = useMemo(
     () => [
       { id: "Dashboard",        label: t("nav.dashboard"),       icon: LayoutDashboard },
+      { id: "AI Tools Workspace", label: isHindi ? "एआई टूल्स कार्यक्षेत्र" : "AI Tools Workspace", icon: Bot },
       { id: "My Competencies",  label: t("nav.competencies"),    icon: Gauge },
       { id: "Assessments",      label: t("nav.assessments"),     icon: ClipboardCheck },
       { id: "Skill Gaps",       label: t("nav.skillGaps"),       icon: Target },

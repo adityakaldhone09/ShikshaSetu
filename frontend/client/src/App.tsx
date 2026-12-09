@@ -19,6 +19,11 @@ import { registerServiceWorker } from "@/utils/serviceWorker";
 // Auth
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 
+// AI Tools Workspace (Universal)
+const AIToolsWorkspace = lazy(() =>
+  import("./pages/ai-tools/AIToolsWorkspace").then((m) => ({ default: m.AIToolsWorkspace }))
+);
+
 // Trainer Pages
 const TrainerDashboard = lazy(() =>
   import("./pages/trainer/TrainerDashboard").then((m) => ({ default: m.TrainerDashboard }))
@@ -157,6 +162,8 @@ function getRoleSlug(role?: string): "trainer" | "admin" | "official" {
 
 const TRAINER_SLUG_MAP: Record<string, string> = {
   "dashboard": "Dashboard",
+  "ai-tools": "AI Tools Workspace",
+  "ai-tools-workspace": "AI Tools Workspace",
   "learning-materials": "Learning Materials",
   "upload-material": "Learning Materials",
   "ai-question-generator": "AI Question Generator",
@@ -209,6 +216,8 @@ function TrainerApp() {
     switch (activePage) {
       case "Dashboard":
         return <TrainerDashboard onNavigate={handleNavigate} />;
+      case "AI Tools Workspace":
+        return <AIToolsWorkspace />;
       case "Learning Materials":
       case "Upload Material":
         return <TrainerMaterials onNavigate={handleNavigate} />;
@@ -258,6 +267,8 @@ function TrainerApp() {
 
 const ADMIN_SLUG_MAP: Record<string, string> = {
   "dashboard": "Dashboard",
+  "ai-tools": "AI Tools Workspace",
+  "ai-tools-workspace": "AI Tools Workspace",
   "workforce-intelligence": "Workforce Intelligence",
   "workforce-overview": "Workforce Overview",
   "competency-analytics": "Competency Analytics",
@@ -314,6 +325,8 @@ function AdminApp() {
     switch (activePage) {
       case "Dashboard":
         return <AdminDashboard onNavigate={handleNavigate} />;
+      case "AI Tools Workspace":
+        return <AIToolsWorkspace />;
       case "Workforce Intelligence":
         return <WorkforceIntelligence />;
       case "Workforce Overview":
@@ -356,6 +369,8 @@ function AdminApp() {
 
 const OFFICIAL_SLUG_MAP: Record<string, string> = {
   "dashboard": "Dashboard",
+  "ai-tools": "AI Tools Workspace",
+  "ai-tools-workspace": "AI Tools Workspace",
   "my-competencies": "My Competencies",
   "assessments": "Assessments",
   "skill-gaps": "Skill Gaps",
@@ -411,6 +426,8 @@ function OfficialApp() {
     switch (activePage) {
       case "Dashboard":
         return <OfficialDashboard onNavigate={handleNavigate} />;
+      case "AI Tools Workspace":
+        return <AIToolsWorkspace />;
       case "My Competencies":
         return <OfficialCompetencies onNavigate={handleNavigate} />;
       case "Assessments":

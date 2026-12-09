@@ -24,7 +24,7 @@ export function TrainerQuestionGenerator({
   initialMaterialId,
   onNavigate,
 }: TrainerQuestionGeneratorProps) {
-    const { t } = useTranslation();
+  const { t } = useTranslation();
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
   const [competencies, setCompetencies] = useState<{ code: string; name: string }[]>([
     { code: "STAT_SAMPLING", name: "Statistical Sampling & Survey Design" },
@@ -80,11 +80,16 @@ export function TrainerQuestionGenerator({
     loadData();
   }, []);
 
+  useEffect(() => {
+    if (initialMaterialId) {
+      setSelectedMaterialId(initialMaterialId);
+    }
+  }, [initialMaterialId]);
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMaterialId) {
-      toast.error("Please select a learning material.");
-        toast.error(t("questionGenerator.selectMaterial"));
+      toast.error(t("questionGenerator.selectMaterial"));
       return;
     }
 
@@ -107,11 +112,9 @@ export function TrainerQuestionGenerator({
       clearTimeout(stepTimer2);
       setGenerationStep(4);
       setGeneratedQuestions(result);
-      toast.success(`Successfully generated ${result.length} questions! Ready for review.`);
       toast.success(t("questionGenerator.generated", { count: result.length }));
     } catch (err: any) {
-      toast.error(err.message || "Question generation failed");
-        toast.error(err.message || t("questionGenerator.generationFailed"));
+      toast.error(err.message || t("questionGenerator.generationFailed"));
       setGenerationStep(0);
     } finally {
       setGenerating(false);
@@ -132,8 +135,7 @@ export function TrainerQuestionGenerator({
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-800">
-              AI Assessment Question Generator
-                          {t("questionGenerator.title")}
+              {t("questionGenerator.title")}
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
               RAG-grounded question synthesis from uploaded curriculum documents
@@ -215,11 +217,10 @@ export function TrainerQuestionGenerator({
                     type="button"
                     key={diff}
                     onClick={() => setDifficulty(diff)}
-                    className={`rounded-xl border py-2.5 text-xs font-bold transition-all btn-interactive ${
-                      difficulty === diff
+                    className={`rounded-xl border py-2.5 text-xs font-bold transition-all btn-interactive ${difficulty === diff
                         ? "border-[#ef7e37] bg-[#fff2e8] text-[#c2510e] shadow-sm font-black"
                         : "border-[#f0ddd0] bg-white text-slate-500 hover:bg-orange-50"
-                    }`}
+                      }`}
                   >
                     {diff}
                   </button>
@@ -348,15 +349,13 @@ export function TrainerQuestionGenerator({
                       return (
                         <div
                           key={optIdx}
-                          className={`rounded-xl border px-3 py-2 text-xs flex items-center gap-2 transition-all ${
-                            isCorrect
+                          className={`rounded-xl border px-3 py-2 text-xs flex items-center gap-2 transition-all ${isCorrect
                               ? "border-emerald-300 bg-emerald-50/50 font-bold text-emerald-800"
                               : "border-slate-100 bg-slate-50 text-slate-600"
-                          }`}
+                            }`}
                         >
-                          <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
-                            isCorrect ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600"
-                          }`}>
+                          <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${isCorrect ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600"
+                            }`}>
                             {optLetter}
                           </span>
                           <span>{opt}</span>

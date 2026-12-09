@@ -11,6 +11,7 @@ import {
   UserRound,
   Zap,
   Compass,
+  Bot,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTranslation } from "@/i18n";
@@ -39,6 +40,7 @@ export function AdminLayout({ children, activePage, onNavigate }: AdminLayoutPro
   const navItems: DashboardNavItem[] = useMemo(
     () => [
       { id: "Dashboard", label: isHindi ? "डैशबोर्ड" : "Dashboard", icon: LayoutDashboard },
+      { id: "AI Tools Workspace", label: isHindi ? "एआई टूल्स कार्यक्षेत्र" : "AI Tools Workspace", icon: Bot },
       { id: "Workforce Intelligence", label: isHindi ? "कार्यबल इंटेलिजेंस" : "Workforce Intelligence", icon: Building2 },
       { id: "Workforce Overview", label: isHindi ? "कार्यबल अवलोकन" : "Workforce Overview", icon: Building2 },
       { id: "Competency Analytics", label: isHindi ? "क्षमता विश्लेषण" : "Competency Analytics", icon: BarChart2 },

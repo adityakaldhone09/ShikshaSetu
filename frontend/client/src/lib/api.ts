@@ -1664,6 +1664,93 @@ export const api = {
       return request<AuditLogListResponse>(`/talent/audit${queryStr}`, {}, { skipCache: true });
     },
   },
+
+  // ─── Model Context Protocol (MCP) Integration Layer ────────────────────────
+  mcp: {
+    listServers: () =>
+      request<MCPServerConfig[]>("/mcp/servers", {}, { skipCache: true }),
+    connectServer: (serverId: string) =>
+      request<MCPServerConfig>(`/mcp/servers/${serverId}/connect`, { method: "POST" }),
+    disconnectServer: (serverId: string) =>
+      request<MCPServerConfig>(`/mcp/servers/${serverId}/disconnect`, { method: "POST" }),
+    listTools: (serverId?: string) =>
+      request<MCPTool[]>(serverId ? `/mcp/servers/${serverId}/tools` : "/mcp/tools", {}, { skipCache: true }),
+    listResources: (serverId: string) =>
+      request<MCPResource[]>(`/mcp/servers/${serverId}/resources`, {}, { skipCache: true }),
+    listPrompts: (serverId: string) =>
+      request<MCPPrompt[]>(`/mcp/servers/${serverId}/prompts`, {}, { skipCache: true }),
+    executeTool: (
+      serverId: string,
+      toolName: string,
+      args: Record<string, any>,
+      userApproved: boolean = false
+    ) =>
+      request<MCPToolExecutionResponse>(
+        `/mcp/servers/${serverId}/tools/${toolName}/execute`,
+        {
+          method: "POST",
+          body: JSON.stringify({ arguments: args, user_approved: userApproved }),
+        }
+      ),
+    getLogs: (limit: number = 50) =>
+      request<MCPExecutionLog[]>(`/mcp/logs?limit=${limit}`, {}, { skipCache: true }),
+    registerServer: (payload: {
+      server_id: string;
+      name: string;
+      description: string;
+      server_type: string;
+      command?: string;
+      args?: string[];
+      url?: string;
+      env?: Record<string, string>;
+      allowed_roles?: string[];
+    }) =>
+      request<MCPServerConfig>("/mcp/servers", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+  },
+
+  // ─── RAG Knowledge Explorer ────────────────────────────────────────────────
+  rag: {
+    explore: (payload: {
+      query: string;
+      material_id?: string;
+      competency_code?: string;
+      top_k?: number;
+      search_mode?: string;
+    }) =>
+      request<RAGExploreResponse>("/rag/explore", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+  },
+
+  // ─── Document Intelligence ─────────────────────────────────────────────────
+  documentIntelligence: {
+    listMaterials: () =>
+      request<LearningMaterialResponse[]>("/learning-materials", {}, { skipCache: true }),
+    getChunks: (materialId: string) =>
+      request<DocumentChunkItem[]>(`/learning-materials/${materialId}/chunks`, {}, { skipCache: true }),
+    upload: (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return request<UploadResponse>("/learning-materials/upload", {
+        method: "POST",
+        body: formData,
+      });
+    },
+    reprocess: (materialId: string) =>
+      request<LearningMaterialResponse>(`/learning-materials/${materialId}/reprocess`, {
+        method: "POST",
+      }),
+  },
+
+  explainRecommendation: (resourceId: string, competencyCode?: string) =>
+    request<RecommendationExplanationDetail>("/recommendations/explain", {
+      method: "POST",
+      body: JSON.stringify({ resource_id: resourceId, competency_code: competencyCode }),
+    }),
 };
 
 // ─── Talent Network Types ───────────────────────────────────────────────────
@@ -1825,6 +1912,142 @@ export interface TalentAuditLog {
 export interface AuditLogListResponse {
   total: number;
   logs: TalentAuditLog[];
+}
+
+// ─── Model Context Protocol (MCP) & AI Tools Types ──────────────────────────
+
+export interface MCPServerConfig {
+  server_id: string;
+  name: string;
+  description: string;
+  server_type: "in_process" | "stdio" | "sse";
+  command?: string;
+  args?: string[];
+  url?: string;
+  env?: Record<string, string>;
+  status: "connected" | "disconnected" | "error" | "connecting";
+  last_connected_at?: string;
+  error_message?: string;
+  capabilities: { tools: boolean; resources: boolean; prompts: boolean };
+  allowed_roles: string[];
+  is_system?: boolean;
+  tools_count: number;
+  resources_count: number;
+  prompts_count: number;
+}
+
+export interface MCPTool {
+  name: string;
+  title?: string;
+  description: string;
+  input_schema: Record<string, any>;
+  output_schema?: Record<string, any>;
+  server_id: string;
+  server_name: string;
+  requires_approval: boolean;
+  approval_prompt?: string;
+  allowed_roles: string[];
+}
+
+export interface MCPResource {
+  name: string;
+  uri: string;
+  title?: string;
+  description?: string;
+  mime_type?: string;
+  server_id: string;
+  server_name: string;
+}
+
+export interface MCPPrompt {
+  name: string;
+  title?: string;
+  description?: string;
+  arguments: Array<{ name: string; description?: string; required?: boolean }>;
+  server_id: string;
+  server_name: string;
+}
+
+export interface MCPToolExecutionResponse {
+  execution_id: string;
+  tool_name: string;
+  server_id: string;
+  status: "completed" | "failed" | "requires_approval";
+  result?: any;
+  error?: string;
+  duration_ms: number;
+  timestamp: string;
+  requires_approval?: boolean;
+  approval_message?: string;
+}
+
+export interface MCPExecutionLog {
+  id: string;
+  user_id: string;
+  user_role: string;
+  tool_name: string;
+  server_id: string;
+  arguments: Record<string, any>;
+  status: string;
+  result_preview?: string;
+  error?: string;
+  duration_ms: number;
+  created_at: string;
+}
+
+export interface RAGPassage {
+  chunk_id: string;
+  material_id?: string;
+  material_title: string;
+  page_number?: number;
+  section?: string;
+  text: string;
+  score: number;
+  match_type: string;
+  token_count?: number;
+}
+
+export interface RAGExploreResponse {
+  query: string;
+  passages: RAGPassage[];
+  total_evaluated: number;
+  retrieval_ms: number;
+  search_mode_used: string;
+  llm_context_preview: string;
+}
+
+export interface DocumentChunkItem {
+  id: string;
+  chunk_id: string;
+  material_id: string;
+  sequence: number;
+  text: string;
+  token_count: number;
+  page_number?: number;
+  section?: string;
+  metadata?: Record<string, any>;
+}
+
+export interface RecommendationExplanationDetail {
+  resource_id: string;
+  title: string;
+  provider: string;
+  competency_code: string;
+  competency_name: string;
+  overall_match_score: number;
+  summary: string;
+  why_recommended: string;
+  gap_size: number;
+  current_level?: number;
+  required_level?: number;
+  priority?: string;
+  score_breakdown: Array<{
+    name: string;
+    weight: number;
+    score: number;
+    value: number;
+    description: string;
+  }>;
 }
 
 
